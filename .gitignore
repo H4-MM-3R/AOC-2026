@@ -1,0 +1,12 @@
+# Puzzle inputs (AoC asks that these not be shared)
+input*.txt
+
+# Go
+*.test
+*.out
+bin/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
