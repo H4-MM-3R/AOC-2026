@@ -1,5 +1,6 @@
 # Puzzle inputs (AoC asks that these not be shared)
 input*.txt
+session*.txt
 
 # Go
 *.test

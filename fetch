@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Fetch an Advent of Code puzzle input into dayNN/input.txt.
+#
+# Usage: ./fetch [day]     (no argument: pick a day with fzf)
+# Env:   AOC_YEAR (default 2026), AOC_MAX_DAY (default 25)
+# Reads the session cookie from session.txt at the repo root.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+year="${AOC_YEAR:-2026}"
+max_day="${AOC_MAX_DAY:-25}"
+session_file="$root/session.txt"
+
+[[ -s "$session_file" ]] || { echo "missing or empty $session_file" >&2; exit 1; }
+
+# Highest unlocked day: puzzles unlock at midnight US Eastern.
+now_year="$(TZ=America/New_York date +%Y)"
+now_month="$(TZ=America/New_York date +%m)"
+now_day="$(TZ=America/New_York date +%-d)"
+if (( now_year > year )); then
+  latest=$max_day
+elif (( now_year == year && 10#$now_month == 12 )); then
+  latest=$(( now_day < max_day ? now_day : max_day ))
+else
+  echo "Advent of Code $year has not started yet." >&2
+  exit 1
+fi
+
+if [[ $# -ge 1 ]]; then
+  day="$1"
+else
+  command -v fzf >/dev/null || { echo "fzf not found; pass a day as an argument" >&2; exit 1; }
+  list="$(for ((d = latest; d >= 1; d--)); do
+    mark=" "
+    [[ -s "$root/$(printf 'day%02d' "$d")/input.txt" ]] && mark="✓"
+    printf '%s Day %02d\n' "$mark" "$d"
+  done)"
+  choice="$(fzf --prompt="AoC $year > " --header="✓ = input already downloaded" <<<"$list")" || exit 130
+  day="${choice##* }"
+fi
+
+[[ "$day" =~ ^[0-9]+$ ]] || { echo "invalid day: $day" >&2; exit 1; }
+day=$((10#$day))
+(( day >= 1 && day <= latest )) || { echo "day $day is not available (1-$latest)" >&2; exit 1; }
+
+dir="$root/$(printf 'day%02d' "$day")"
+out="$dir/input.txt"
+
+if [[ -s "$out" ]]; then
+  read -rp "$out exists. Overwrite? [y/N] " ans
+  [[ "$ans" =~ ^[Yy]$ ]] || { echo "kept existing input"; exit 0; }
+fi
+
+mkdir -p "$dir"
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+
+# Cookie passed via a header file on stdin so it never appears in the process list.
+# Accepts either the bare value or a "session=<value>" paste.
+cookie="$(tr -d '[:space:]' <"$session_file")"
+cookie="${cookie#session=}"
+printf 'Cookie: session=%s\n' "$cookie" |
+  curl -fsSL -H @- \
+    -o "$tmp" "https://adventofcode.com/$year/day/$day/input"
+
+mv "$tmp" "$out"
+echo "saved $out ($(wc -l <"$out") lines)"
